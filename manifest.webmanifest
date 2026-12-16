@@ -1,0 +1,26 @@
+{
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "name": "AI 研习室 · 12 周产品实战",
+  "short_name": "AI 研习室",
+  "lang": "zh-CN",
+  "display": "standalone",
+  "background_color": "#f5f8f7",
+  "theme_color": "#073b32",
+  "description": "离线学习 AI 投资研究助手开发，记录任务与复盘。",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
