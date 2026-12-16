@@ -1,11 +1,10 @@
-const $=id=>document.getElementById(id), key='study.ai.lab.v1:'+location.pathname.replace(/index[.]html$/,''),nav={home:'学习仪表盘',road:'学习路线',task:'任务清单',prompt:'提示词库',project:'项目记录',review:'复习区',pass:'阶段验收'},roles=['ChatGPT','Codex'],blank=()=>({version:1,current:0,done:{},marks:{},audit:{},notes:[],custom:[],dates:[]})
+const $=id=>document.getElementById(id), key='study.ai.lab.v1:'+location.pathname.replace(/index[.]html$/,''),nav={home:'学习仪表盘',road:'学习路线',task:'任务清单',prompt:'提示词库',project:'项目记录',review:'复习区',pass:'阶段验收'},roles=['ChatGPT','Codex'],blank=Progress.blank
 let state=blank(),offline=false
-try{state=JSON.parse(localStorage.getItem(key))||state}catch{offline=true}
 let page='home',w=state.current,filter='全部',scope=-1,query='',opened='',timer
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
 const pad=n=>String(n).padStart(2,'0'),week=n=>'第 '+(n+1)+' 周',stage=n=>Math.floor(n/3),all=()=>weeks.flatMap((v,i)=>v[4].map((t,j)=>({w:i,id:i+'-'+j,t})).concat(state.custom.filter(t=>t.w===i))),items=i=>all().filter(a=>a.w===i),done=a=>a.filter(t=>state.done[t.id]).length,pct=a=>Math.round(done(a)*100/a.length),marked=a=>a.filter(t=>state.marks[t.id]),first=n=>items(n).find(t=>!state.done[t.id]),today=()=>new Date().toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric',weekday:'long'})
 function toast(s){$('toast').textContent=s;$('toast').className='show';clearTimeout(timer);timer=setTimeout(()=>$('toast').className='',2400)}
-function save(){try{localStorage.setItem(key,JSON.stringify(state));offline=false;return true}catch{offline=true;toast('存储不可用，请在数据管理中导出备份');return false}}
+function save(){return Study.save()}
 function btn(label,action,cl='',title=''){return `<button class="${cl}" ${title?'title="'+title+'" aria-label="'+title+'"':''} onclick="${action}">${label}</button>`}
 const ib=(name,fn,label,cl='')=>btn(icon(name,18),fn,'ib '+cl,label),bar=a=>`<div class="bar"><i style="width:${pct(a)}%"></i></div>`
 function menu(v){document.body.classList.toggle('mobile',v)}
@@ -15,9 +14,9 @@ window.addEventListener('hashchange',route)
 function render(){
 let a=all(),v=weeks[w]
 $('rail').innerHTML=`<div class="brand">${logo}AI 研习室${ib('x','menu(false)','关闭导航','mob')}</div><nav>${Object.entries(nav).map(([p,t],i)=>(i===0?'<small>学习空间</small>':i===3?'<small>实战工具</small>':'')+btn(icon(p)+t+(p==='review'&&marked(a).length?' <em>'+marked(a).length+'</em>':''),`go('${p}')`,(page==='lesson'?'road':page)===p?'active':'')).join('')}</nav><div class="foot">${btn(icon('help')+'使用指南','help()')}${btn(icon('data')+'数据管理','dataPanel()')}</div>`
-$('top').innerHTML=`<div class="flex">${ib('menu','menu(true)','展开导航','mob')}<h1>${nav[page]||'每周实战'}</h1></div><div class="flex"> <button class="pwa-status" id="pwaStatus" onclick="installInfo()">离线设置</button><span class="date">${icon('cal',17)}${today()}</span>${btn(icon('data',18),'dataPanel()','avatar','个人学习数据')}</div>`
+$('top').innerHTML=`<div class="flex">${ib('menu','menu(true)','展开导航','mob')}<h1>${nav[page]||'每周实战'}</h1></div><div class="flex"> <button id="syncBadge" class="pwa-status" onclick="Study.panel()" aria-label="个人学习中心"></button><button class="pwa-status" id="pwaStatus" onclick="installInfo()">离线设置</button><span class="date">${icon('cal',17)}${today()}</span>${btn(icon('data',18),'dataPanel()','avatar','个人学习数据')}</div>`
 $('view').innerHTML=(offline?'<p class="warning">当前浏览器无法保存，请及时导出备份。</p>':'')+({home,road,lesson,task,prompt:library,project,review,pass})[page]()
-if(typeof window.updateBadge==='function')window.updateBadge();paint();document.title=(nav[page]||week(w)+' · '+v[0])+' | AI 研习室'
+Study.badge();if(typeof window.updateBadge==='function')window.updateBadge();paint();document.title=(nav[page]||week(w)+' · '+v[0])+' | AI 研习室'
 }
 function home(){
 let a=all(),b=items(w),v=weeks[w],k=stage(w),m=marked(a).length
@@ -62,7 +61,7 @@ function pass(){let s=stage(w),v=stages[s],ns=[s*3,s*3+1,s*3+2],b=all().filter(t
 return `<div class="tabs stagetabs">${stages.map((a,i)=>btn('阶段'+'一二三四'[i]+' · '+a[0],`go('pass',${3*i})`,i===s?'chosen':'')).join('')}</div><section class="card block intro"><div class="row"><h2>${v[1]}</h2><em>${status?'已通过':'待验收'}</em></div><p>${v[2]}完成下方 8 项自检后，本阶段标为已通过。</p><strong>实战任务 · ${done(b)} / ${b.length}</strong>${bar(b)}</section>${ns.map(n=>`<section class="card block"><div class="row"><h3>${week(n)} · ${weeks[n][2]}</h3>${btn('查看步骤',`go('lesson',${n})`,'link')}</div>${checks(weeks[n][5],'w'+n)}</section>`).join('')}<section class="card block"><h3>阶段演示</h3>${checks(v.slice(3),'s'+s)}<div class="row end">${btn('记录验收结果',`note('复盘',${ns[2]})`,'secondary')}${s===3?btn('查看项目记录',"go('project')",'primary'):btn('进入下一阶段',`nextWeek(${ns[2]+1})`,'primary')}</div></section>`}
 function closePop(){$('pop').close()}
 function modal(title,html){$('pop').innerHTML=`<div class="row"><h2>${title}</h2>${ib('x','closePop()','关闭')}</div>${html}`;if(!$('pop').open)$('pop').showModal()}
-const uid=()=>'u'+Date.now()
+const uid=Progress.uid
 function addTask(id){let old=state.custom.find(a=>a.id===id),n=old?.w??(scope<0?w:scope)
 modal(old?'编辑任务':'添加任务',`<form id="form"><label>所属周次${selector('',n,false)}</label><label>任务名称<input id="title" required maxlength="90" placeholder="例如，核对报告期和币种" value="${esc(old?.t[0])}"></label><label>预计分钟数<input type="number" min="1" max="999" id="duration" value="${old?.t[1]||15}" required></label><label>操作说明<textarea rows="3" id="body" placeholder="如何操作？怎样算完成？">${esc(old?.t[2])}</textarea></label><div class="row">${old?'<button type="button" class="danger" id="delete">删除任务</button>':'<span></span>'}<button class="primary">保存任务</button></div></form>`)
 $('form').onsubmit=e=>{e.preventDefault();let title=$('title').value.trim();if(!title)return $('title').focus();let t={w:+$('form').querySelector('select').value,id:id||uid(),t:[title,+$('duration').value,$('body').value.trim()||'按任务名称完成并记录结果。']};if(old)Object.assign(old,t);else state.custom.push(t);if(page==='task'){scope=t.w;filter='全部'}finish('任务已保存至'+week(t.w))}
@@ -76,10 +75,16 @@ modal(old?'编辑记录':kind==='复盘'?'写复盘':'新增项目记录',`<form
 $('form').onsubmit=e=>{e.preventDefault();let a={id:id||uid(),w:+$('form').querySelector('select').value,kind:$('kind').value,title:$('title').value.trim(),body:$('body').value.trim(),ref:$('ref').value.trim(),date:new Date().toLocaleString('zh-CN')};if(!a.body||!a.title)return $(!a.title?'title':'body').focus();state.notes=[a,...state.notes.filter(t=>t.id!==id)];if(page==='project'||page==='review'){scope=-1;filter='全部'}finish('已保存到项目记录')}
 if(old)$('delete').onclick=()=>removeRecord('notes',id)}
 function help(){modal('使用指南',`<h3>从一张研究卡片开始</h3><p>点“开始学习”，按顺序完成操作。先复制 ChatGPT 提示词讨论需求，再把 Codex 提示词发到你的项目里。本站负责学习和记录，开发操作在对应工具中完成。</p><h3>跟踪进度</h3><p>勾选任务会更新总进度。书签可以独立标记待复习项。点击首页周次切换按钮会更新当前周，在学习路线中也能指定当前周。</p><h3>每三周做一次演示</h3><p>按实际结果勾选验收标准，在项目记录中保存成果。模拟数据只用于练习，请勿填写密钥、真实持仓或账户信息。</p>${btn('进入当前周',"go('lesson')",'primary')}`)}
-function dataPanel(){modal('数据管理',`<p>学习进度、任务、项目记录与验收结果保存在当前设备的这个浏览器中。更换设备或清理浏览器数据前，请先导出 JSON 备份。</p><p>当前在${week(state.current)}，已完成 ${done(all())} 项任务，共有 ${state.notes.length} 条项目记录。</p><div class="row">${btn('导入备份',"$('restore').click()",'secondary')}${btn('导出备份','backup()','primary')}</div>`)}
+function dataPanel(){modal('数据管理',`<p>${Study.account()?'正在管理登录账号的进度。导出的文件只含学习记录。':'正在管理本机进度。登录后可以选择将它合并到个人账号。'}</p><p>当前在${week(state.current)}，已完成 ${done(all())} 项任务，共有 ${state.notes.length} 条项目记录。</p><div class="row">${btn('导入备份',"$('restore').click()",'secondary')}${btn('导出备份','backup()','primary')}</div><p>${btn('个人学习中心','Study.panel()','link')}</p>`)}
 function backup(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'}));a.download='AI研习室-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
-const validWeek=n=>Number.isInteger(n)&&n>=0&&n<12,validItem=a=>validWeek(a.w)&&/^u\d+$/.test(a.id)&&typeof a.id==='string'
-$('restore').onchange=async e=>{let f=e.target.files[0];if(!f)return;e.target.value='';try{let b=JSON.parse(await f.text());if(b.version!==1||!validWeek(b.current)||![b.done,b.audit,b.marks].every(t=>t&&Object.getPrototypeOf(t)===Object.prototype&&Object.values(t).every(v=>typeof v==='boolean'))||!Array.isArray(b.notes)||!Array.isArray(b.custom)||!b.notes.every(a=>validItem(a)&&['成果','问题','复盘'].includes(a.kind)&&[a.title,a.body,a.ref,a.date].every(t=>typeof t==='string'))||!b.custom.every(a=>validItem(a)&&Array.isArray(a.t)&&typeof a.t[0]==='string'&&Number.isInteger(a.t[1])&&typeof a.t[2]==='string'))throw Error()
-modal('恢复学习备份',`<p>备份中有 ${b.notes.length} 条记录和 ${b.custom.length} 个自定义任务。恢复会替换本浏览器的现有记录。</p><div class="row">${btn('取消','closePop()','secondary')}<button id="confirm" class="primary">确认恢复</button></div>`);$('confirm').onclick=()=>{state=b;let ok=save();go('home');if(ok)toast('备份已恢复')}}catch{modal('无法读取备份','<p>请选择从本学习站导出的完整 JSON 文件。</p>')}}
-route()
-
+$('restore').onchange=async e=>{
+  let f=e.target.files[0];if(!f)return;e.target.value=''
+  const owner=Study.account()
+  try{
+    const b=JSON.parse(await f.text())
+    if(!Progress.valid(b))throw Error()
+    if(owner!==Study.account())return
+    modal('恢复学习备份',`<p>备份中有 ${b.notes.length} 条记录和 ${b.custom.length} 个自定义任务。恢复将替换${owner?'此账号的记录，并同步到其他已登录设备':'本机的现有记录'}。建议先导出备份。</p><div class="row">${btn('取消','closePop()','secondary')}<button id="confirm" class="primary">确认恢复</button></div>`)
+    $('confirm').onclick=()=>{if(owner!==Study.account())return;state=b;let ok=save();go('home');if(ok)toast('已恢复备份')}
+  }catch{modal('无法读取备份','<p>请选择从本学习站导出的完整 JSON 文件。</p>')}
+}

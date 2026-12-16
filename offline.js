@@ -14,7 +14,7 @@
     let stateText=local?'已从本地打开，可直接断网使用。安装到主屏幕需要访问发布后的 HTTPS 网站。':ready?'离线内容已就绪。关闭页面后即使断网，也能从原地址或应用图标再次进入。':pending?'正在准备离线资源，请保持联网。':'尚未确认所有文件都已缓存。请使用普通浏览模式，联网刷新后再试。';
     let install=local?'':standalone()?'<h3>正在独立窗口中使用</h3>':'<h3>安装到桌面或主屏幕</h3><p>电脑上用 Edge 或 Chrome 打开，点击地址栏中的安装图标，或在浏览器菜单中选择安装应用。iPhone 上用 Safari 打开，点分享，再选“添加到主屏幕”。安装后先联网打开一次，确认离线内容就绪。</p>';
     let action=update?btn('更新并重新打开','activateNew()','primary'):promptEvent&&!standalone()&&ready?btn('安装 AI 研习室','installNow()','primary'):(!ready&&!local)?btn('重新加载','location.reload()','primary'):'';
-    modal('安装与离线使用','<p>'+stateText+'</p>'+install+'<h3>学习记录</h3><p>进度只保存在此浏览器或应用的数据中。首次迁移时，请从旧版“数据管理”导出备份，再到这里导入。清除网站数据前也请备份。</p><p>课程和记录可以离线使用。调用外部 AI 工具、查看新财报及更新应用需要联网。</p><div class="row">'+btn('数据管理','dataPanel()','secondary')+action+'</div>');
+    modal('安装与离线使用','<p>'+stateText+'</p>'+install+'<h3>学习记录</h3><p>本机模式下，进度保存在当前浏览器。开启账号同步后，离线改动会在恢复联网并打开应用后同步。清除网站数据前也请备份。</p><p>课程和记录可以离线使用。调用外部 AI 工具、查看新财报及更新应用需要联网。</p><div class="row">'+btn('数据管理','dataPanel()','secondary')+action+'</div>');
   };
   window.installNow=async()=>{
     if(!promptEvent)return;
