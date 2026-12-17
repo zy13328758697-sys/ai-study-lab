@@ -1,7 +1,7 @@
 // 每次发布修改版本号。缓存名和请求拦截都限于本应用的目录。
 const root = self.registration.scope;
 const prefix = 'ai-study-lab:' + root + ':';
-const cacheName = prefix + '20261216-2';
+const cacheName = prefix + '20261217-1';
 const assets = ['index.html','style.css','course.js','art.js','app.js','progress.js','config.js','vendor/auth.js','study.js','offline.js','manifest.webmanifest','icon-192.png','icon-512.png','icon-180.png'].map(s=>new URL(s,root).href);
 self.addEventListener('install', event => event.waitUntil((async()=>{
   const cache = await caches.open(cacheName);

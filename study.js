@@ -175,7 +175,7 @@ const Study = (() => {
     }
   }
 
-  const action = (label,fn,style='secondary') => btn(label,'Study.'+fn+'()',style)
+  const action = (label,fn,style='secondary') => btn(label,'Study.'+fn+'()',style).replace('<button ', '<button type="button" ')
   function summary() {
     const tasks=all()
     return `<div class="study-summary"><p>${esc(user?.email || '本机学习')} · ${week(state.current)}</p>
@@ -190,7 +190,7 @@ const Study = (() => {
       const option = !auth ? !db || location.protocol==='file:' || !isSecureContext ?
         '<p>请通过 HTTPS 网站并允许浏览器存储来使用同步。本机学习可继续使用。</p>' :
         `<p>云同步尚未连接。已有自己的 Supabase 项目时，可在这里设置。仅在本机学习无需配置。</p>${action('设置云同步','setup')}` :
-        `<p>登录后可在多台设备上接着学。本机进度单独保留，经你确认后才会合并。</p>
+        `<p>登录后可在多台设备上接着学。首次使用请注册研习室账号。本机进度单独保留，经你确认后才会合并。</p>
         <div class="study-actions">${action('登录账号','login','primary')}${action('注册账号','register')}</div>
         ${!approved(window.studyCloud) ? action('更改项目','setup','link') : ''}`
       modal('个人学习中心',summary()+option+`<div class="study-actions">${manage}</div>`)
@@ -288,7 +288,7 @@ const Study = (() => {
         if ($('submitAuth')!==submit) return
         if (mode==='password') {closePop();toast('密码已更新');return}
         if (mode==='reset' || !data.session) {
-          modal('请查收邮件',`<p>如果邮箱符合条件，将收到${mode==='reset'?'重置':'验证'}邮件。请在此浏览器打开链接，若未收到请检查垃圾邮件。</p>${action('返回登录','login')}`)
+          emailHelp(mode)
           return
         }
         await switchUser(data.session.user)
@@ -298,6 +298,33 @@ const Study = (() => {
           same_password:'新密码须与当前密码不同。',user_already_exists:'此邮箱已注册，请直接登录。'})[e.code] ||
           (e.status===429?'请求频繁，请稍后重试。':'操作未完成，请检查网络、邮箱与项目设置。'),true)
       } finally {submit.disabled=false}
+    }
+  }
+  function emailHelp(mode) {
+    const reset = mode==='reset'
+    modal('请查收邮件',`<p>如果邮箱符合条件，将收到${reset?'重置':'验证'}邮件。请在此浏览器打开链接，若未收到请检查垃圾邮件。</p>
+      ${reset ? `<details><summary>重置链接跳到了 localhost？</summary>
+        <p>仅在刚才发起重置的浏览器中操作。把跳转后以 http://localhost 开头的完整地址粘贴到下方，勿发给他人。研习室只向当前项目验证一次性授权码。</p>
+        <form id="returnForm"><label>跳转后的地址<input type="url" id="returnURL" autocomplete="off" required></label>
+        <p role="alert" id="accountMessage"></p><button class="primary">验证并修改密码</button></form></details>`
+        : '<p>验证后若没有自动返回，或出现 localhost 无法连接，请回到这里用刚注册的邮箱和密码登录。</p>'}
+      <div class="study-actions">${action('返回登录','login')}</div>`)
+    if (!reset) return
+    $('returnForm').onsubmit=async e=>{
+      e.preventDefault()
+      const form=e.currentTarget
+      try {
+        const u=new URL($('returnURL').value)
+        const code=u.searchParams.get('code')
+        if (u.hostname!=='localhost' || !/^https?:$/.test(u.protocol) || !/^[a-zA-Z0-9_-]{16,160}$/.test(code||'')) throw Error()
+        const flowId=u.searchParams.get('sb_flow_id')
+        form.reset()
+        message('正在验证…')
+        const {error}=await auth.exchangeCodeForSession(code,flowId?{flowId}:undefined)
+        if(error)throw error
+      } catch {
+        if (form.isConnected) message('请检查跳转地址，或重新申请重置邮件。',true)
+      }
     }
   }
   async function logout() {

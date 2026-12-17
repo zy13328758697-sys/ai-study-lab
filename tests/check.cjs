@@ -23,7 +23,13 @@ async function setup(browser,initial,phone=false) {
     const req=route.request(), p=new URL(req.url()).pathname
     const body=req.postDataJSON()||{}
     const reply=(json,status=200)=>route.fulfill({status,json,headers:{'Access-Control-Allow-Origin':'*'}})
+    if(p==='/auth/v1/recover')return reply({})
+    if(p==='/auth/v1/signup')return reply({id:'c',email:body.email})
     if(p==='/auth/v1/token'){
+      if(body.auth_code) {
+        assert.ok(body.code_verifier)
+        body.email='c@example.com'
+      }
       const id=body.email.startsWith('b')?'b':'a'
       return reply({access_token:'test-'+id,refresh_token:'mock',token_type:'bearer',expires_in:3600,user:{id,email:body.email,role:'authenticated'}})
     }
@@ -73,6 +79,25 @@ async function run(){
   url='http://127.0.0.1:'+server.address().port+'/ai-study-lab/'
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || (fs.existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined)})
   try {
+    const recovery=await setup(browser,false)
+    await recovery.click('#syncBadge')
+    await recovery.getByRole('button',{name:'注册账号'}).click()
+    await recovery.fill('#email','c@example.com')
+    await recovery.fill('#password','test123456')
+    await recovery.click('#submitAuth')
+    await recovery.getByText('返回登录',{exact:true}).click()
+    await recovery.getByText('忘记密码',{exact:true}).click()
+    await recovery.fill('#email','c@example.com')
+    await recovery.click('#submitAuth')
+    await recovery.click('summary')
+    await recovery.fill('#returnURL','https://example.org/?code=12345678123456781234')
+    await recovery.click('#returnForm button')
+    await recovery.getByText(/请检查跳转地址/).waitFor()
+    await recovery.fill('#returnURL','http://localhost:3000/?code=12345678123456781234')
+    await recovery.click('#returnForm button')
+    await recovery.waitForSelector('#authForm #password')
+    await recovery.context().close()
+    console.log('PASS: sign-up email guidance and password recovery callback')
     const a=await setup(browser,true)
     await login(a)
     await synced(a)
