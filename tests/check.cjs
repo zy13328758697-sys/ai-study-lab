@@ -24,8 +24,15 @@ async function setup(browser,initial,phone=false) {
     const body=req.postDataJSON()||{}
     const reply=(json,status=200)=>route.fulfill({status,json,headers:{'Access-Control-Allow-Origin':'*'}})
     if(p==='/auth/v1/recover')return reply({})
+    if(p==='/auth/v1/resend'){
+      assert.equal(body.type,'signup')
+      assert.equal(body.email,'pending@example.com')
+      assert.ok(new URL(req.url()).searchParams.get('redirect_to').startsWith(url))
+      return reply({})
+    }
     if(p==='/auth/v1/signup')return reply({id:'c',email:body.email})
     if(p==='/auth/v1/token'){
+      if(body.email==='pending@example.com')return reply({error_code:'email_not_confirmed',message:'Email not confirmed'},400)
       if(body.auth_code) {
         assert.ok(body.code_verifier)
         body.email='c@example.com'
@@ -79,6 +86,18 @@ async function run(){
   url='http://127.0.0.1:'+server.address().port+'/ai-study-lab/'
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || (fs.existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined)})
   try {
+    const pending=await setup(browser,false)
+    await pending.goto(url+'?error_code=otp_expired#error=access_denied&error_code=otp_expired')
+    await pending.getByText(/链接已使用或已过期/).waitFor()
+    assert.equal(pending.url(),url)
+    await pending.fill('#email','pending@example.com')
+    await pending.fill('#password','test123456')
+    await pending.click('#submitAuth')
+    await pending.getByText(/邮箱尚未验证/).waitFor()
+    await pending.getByText('重新发送验证邮件',{exact:true}).click()
+    await pending.getByText(/已请求重发/).waitFor()
+    await pending.context().close()
+    console.log('PASS: expired link, retry and targeted resend')
     const recovery=await setup(browser,false)
     await recovery.click('#syncBadge')
     await recovery.getByRole('button',{name:'注册账号'}).click()
@@ -86,6 +105,8 @@ async function run(){
     await recovery.fill('#password','test123456')
     await recovery.click('#submitAuth')
     await recovery.getByText('返回登录',{exact:true}).click()
+    assert.equal(await recovery.inputValue('#email'),'c@example.com')
+    assert.equal(await recovery.inputValue('#password'),'')
     await recovery.getByText('忘记密码',{exact:true}).click()
     await recovery.fill('#email','c@example.com')
     await recovery.click('#submitAuth')

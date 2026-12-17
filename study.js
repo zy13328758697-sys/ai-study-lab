@@ -260,7 +260,31 @@ const Study = (() => {
     node.dataset.error = error
     node.textContent = text
   }
-  function authForm(mode) {
+  function offerResend(email) {
+    const button=document.createElement('button')
+    button.type='button'
+    button.className='link resend'
+    button.textContent='重新发送验证邮件'
+    $('accountMessage').after(button)
+    $('email').addEventListener('input',()=>button.remove(),{once:true})
+    button.onclick=async()=>{
+      if (!navigator.onLine) return message('请联网后再试。',true)
+      if ($('email').value.trim()!==email) return button.remove()
+      button.disabled=true
+      try {
+        const {error}=await auth.resend({type:'signup',email,options:{emailRedirectTo:homeURL}})
+        if(error)throw error
+        if(!button.isConnected)return
+        button.remove()
+        message('已请求重发，请只打开最新邮件的链接。验证后回到这里重新登录。')
+      }catch(e){
+        if(!button.isConnected)return
+        button.disabled=false
+        message(e.status===429?'邮件发送次数已达限制，请稍后再试。':'发送失败，请检查网络后再试。',true)
+      }
+    }
+  }
+  function authForm(mode,prefill='') {
     const titles = {login:'登录账号',register:'注册账号',reset:'找回密码',password:'修改密码'}
     const login = mode === 'login'
     modal(titles[mode],`<form id="authForm">
@@ -270,7 +294,9 @@ const Study = (() => {
       <p id="accountMessage" role="alert"></p>
       <div class="study-actions"><button class="primary" id="submitAuth">${mode==='reset'?'发送重置邮件':titles[mode]}</button>
       ${login?action('忘记密码','reset','link'):action('返回','panel','link')}</div></form>`)
+    if (login) $('email').value=prefill
     $('authForm').onsubmit = async event => {
+      $('authForm').querySelector('button.link.resend')?.remove()
       event.preventDefault()
       if (!navigator.onLine) return message('请联网后再试。',true)
       const submit = $('submitAuth')
@@ -288,28 +314,36 @@ const Study = (() => {
         if ($('submitAuth')!==submit) return
         if (mode==='password') {closePop();toast('密码已更新');return}
         if (mode==='reset' || !data.session) {
-          emailHelp(mode)
+          emailHelp(mode,email)
           return
         }
         await switchUser(data.session.user)
       } catch (e) {
         if ($('submitAuth')!==submit) return
-        message(({invalid_credentials:'邮箱或密码不正确。',email_not_confirmed:'请先打开邮箱完成验证。',weak_password:'请设置更强的密码。',
+        if (login && e.code==='email_not_confirmed') {
+          message('邮箱尚未验证。请打开最新的验证邮件，点一次确认链接。若出现 localhost 无法访问，请关闭那个页面，回到这里再点一次「登录账号」。仍无法验证时再重发。',true)
+          offerResend(email)
+          return
+        }
+        message(({invalid_credentials:'邮箱或密码不正确。',weak_password:'请设置更强的密码。',
           same_password:'新密码须与当前密码不同。',user_already_exists:'此邮箱已注册，请直接登录。'})[e.code] ||
           (e.status===429?'请求频繁，请稍后重试。':'操作未完成，请检查网络、邮箱与项目设置。'),true)
       } finally {submit.disabled=false}
     }
   }
-  function emailHelp(mode) {
+  function emailHelp(mode,email) {
     const reset = mode==='reset'
     modal('请查收邮件',`<p>如果邮箱符合条件，将收到${reset?'重置':'验证'}邮件。请在此浏览器打开链接，若未收到请检查垃圾邮件。</p>
       ${reset ? `<details><summary>重置链接跳到了 localhost？</summary>
         <p>仅在刚才发起重置的浏览器中操作。把跳转后以 http://localhost 开头的完整地址粘贴到下方，勿发给他人。研习室只向当前项目验证一次性授权码。</p>
         <form id="returnForm"><label>跳转后的地址<input type="url" id="returnURL" autocomplete="off" required></label>
         <p role="alert" id="accountMessage"></p><button class="primary">验证并修改密码</button></form></details>`
-        : '<p>验证后若没有自动返回，或出现 localhost 无法连接，请回到这里用刚注册的邮箱和密码登录。</p>'}
+        : '<p>确认链接只点一次。若出现 localhost 无法连接或链接已失效，请先回到这里点「返回登录」，用原密码登录。无需重新注册。</p>'}
       <div class="study-actions">${action('返回登录','login')}</div>`)
-    if (!reset) return
+    if (!reset) {
+      $('pop').querySelector('.study-actions button').onclick=()=>authForm('login',email)
+      return
+    }
     $('returnForm').onsubmit=async e=>{
       e.preventDefault()
       const form=e.currentTarget
@@ -402,8 +436,15 @@ const Study = (() => {
     if (db && configured && isSecureContext && location.protocol!=='file:' && typeof StudyAuth!=='undefined') {
       try { connect() } catch { auth=null;user=null;state=(await record('guest')).current;lastView=clone(state) }
     }
+    const expired=[location.search,location.hash.slice(1)].some(part=>
+      new URLSearchParams(part).get('error_code')==='otp_expired')
+    if(expired)history.replaceState(null,'',homeURL)
     w=state.current
     route()
+    if(expired && auth && !user) {
+      authForm('login')
+      message('链接已使用或已过期。邮箱可能已验证，请先用原密码登录。若是重置密码，请重新申请重置邮件。',true)
+    }
     if (legacy && !valid(legacy)) toast('旧记录格式异常，已保留原始数据')
     if (channel) channel.onmessage=e=>{if(e.data===slot())refresh()}
     $('pop').addEventListener('close',()=>{
